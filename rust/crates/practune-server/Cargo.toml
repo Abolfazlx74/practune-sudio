@@ -1,0 +1,29 @@
+[package]
+name = "practune-server"
+version.workspace = true
+edition.workspace = true
+
+[[bin]]
+name = "practune-server"
+path = "src/main.rs"
+
+[dependencies]
+practune-types.workspace = true
+practune-dsp.workspace = true
+practune-audio-io.workspace = true
+practune-transcription.workspace = true
+practune-export.workspace = true
+practune-storage.workspace = true
+axum.workspace = true
+tokio.workspace = true
+tower-http.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+anyhow.workspace = true
+
+[dev-dependencies]
+tower = { version = "0.5", features = ["util"] }
+http-body-util = "0.1"
+tempfile.workspace = true

@@ -20,6 +20,8 @@ import {
   Piano,
   Upload,
   Zap,
+  Maximize2,
+  Minimize2,
 } from 'lucide-react';
 import type { NoteItem, TranscriptionResult, EvaluationResponse, PitchFrame, AudioInfo, PracticeConfigSettings, Project } from '../types';
 import { MicPitchTracker, isValidInstrumentalNoteOnset } from '../services/micPitchTracker';
@@ -229,6 +231,135 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
   const isAuditioningRef = useRef<boolean>(false);
   const [isAuditioning, setIsAuditioning] = useState<boolean>(false);
   const auditionLoopIterationRef = useRef<number>(1);
+
+  // Piano Roll Fullscreen, Height Resize, and Scrolling states
+  const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
+  const [pianoRollHeight, setPianoRollHeight] = useState<number>(360);
+  const [isResizingHeight, setIsResizingHeight] = useState<boolean>(false);
+  const pianoRollContainerRef = useRef<HTMLDivElement | null>(null);
+  const resizeStartYRef = useRef<number>(0);
+  const resizeStartHeightRef = useRef<number>(360);
+
+  const [pitchScrollOffset, setPitchScrollOffsetState] = useState<number>(0);
+  const pitchScrollOffsetRef = useRef<number>(0);
+  const maxScrollYRef = useRef<number>(0);
+  const hasInitializedScrollRef = useRef<boolean>(false);
+
+  const setPitchScrollOffset = (val: number | ((prev: number) => number)) => {
+    setPitchScrollOffsetState((prev) => {
+      const next = typeof val === 'function' ? val(prev) : val;
+      pitchScrollOffsetRef.current = next;
+      return next;
+    });
+  };
+
+  const isPanningCanvasRef = useRef<boolean>(false);
+  const panStartXRef = useRef<number>(0);
+  const panStartTimeRef = useRef<number>(0);
+  const panStartYRef = useRef<number>(0);
+  const panStartScrollYRef = useRef<number>(0);
+
+  const toggleFullscreen = () => {
+    setIsFullscreen((prev) => !prev);
+  };
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && isFullscreen) {
+        setIsFullscreen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isFullscreen]);
+
+  const handleHeightResizeMouseDown = (e: React.MouseEvent) => {
+    e.preventDefault();
+    setIsResizingHeight(true);
+    resizeStartYRef.current = e.clientY;
+    resizeStartHeightRef.current = pianoRollHeight;
+
+    const onMouseMove = (moveEvent: MouseEvent) => {
+      const delta = moveEvent.clientY - resizeStartYRef.current;
+      const nextHeight = Math.max(220, Math.min(1000, resizeStartHeightRef.current + delta));
+      setPianoRollHeight(nextHeight);
+    };
+
+    const onMouseUp = () => {
+      setIsResizingHeight(false);
+      window.removeEventListener('mousemove', onMouseMove);
+      window.removeEventListener('mouseup', onMouseUp);
+    };
+
+    window.addEventListener('mousemove', onMouseMove);
+    window.addEventListener('mouseup', onMouseUp);
+  };
+
+  const handleTimelineScrub = (clientX: number, rect: DOMRect) => {
+    if (duration <= 0) return;
+    const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+    const newT = ratio * duration;
+    if (audioRef.current) {
+      audioRef.current.currentTime = newT;
+    }
+    setCurrentTimeDisplay(newT);
+    if (!isPracticing && !isAuditioningRef.current) {
+      drawPracticeCanvas();
+    }
+  };
+
+  const handleTimelineScrubMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    const rect = e.currentTarget.getBoundingClientRect();
+    handleTimelineScrub(e.clientX, rect);
+
+    const onMouseMove = (moveEvent: MouseEvent) => {
+      handleTimelineScrub(moveEvent.clientX, rect);
+    };
+    const onMouseUp = () => {
+      window.removeEventListener('mousemove', onMouseMove);
+      window.removeEventListener('mouseup', onMouseUp);
+    };
+    window.addEventListener('mousemove', onMouseMove);
+    window.addEventListener('mouseup', onMouseUp);
+  };
+
+  const handleCanvasWheel = (e: React.WheelEvent<HTMLCanvasElement>) => {
+    const isHorizontalScroll = e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY);
+
+    if (isHorizontalScroll) {
+      // Horizontal time scrolling (time navigation across the track)
+      const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+      const timeDelta = (delta / 145) * 0.6;
+      if (audioRef.current && duration > 0) {
+        const newTime = Math.max(0, Math.min(duration, audioRef.current.currentTime + timeDelta));
+        audioRef.current.currentTime = newTime;
+        setCurrentTimeDisplay(newTime);
+        if (!isPracticing && !isAuditioningRef.current) {
+          drawPracticeCanvas();
+        }
+      }
+    } else {
+      // Vertical pitch scrolling (scroll through octaves/notes)
+      if (maxScrollYRef.current > 0) {
+        const newOffset = Math.max(0, Math.min(maxScrollYRef.current, pitchScrollOffsetRef.current + e.deltaY * 0.75));
+        pitchScrollOffsetRef.current = newOffset;
+        setPitchScrollOffset(newOffset);
+        if (!isPracticing && !isAuditioningRef.current) {
+          drawPracticeCanvas();
+        }
+      } else if (duration > 0 && audioRef.current) {
+        // If all vertical notes already fit, vertical wheel scrolls time
+        const timeDelta = (e.deltaY / 145) * 0.6;
+        const newTime = Math.max(0, Math.min(duration, audioRef.current.currentTime + timeDelta));
+        audioRef.current.currentTime = newTime;
+        setCurrentTimeDisplay(newTime);
+        if (!isPracticing && !isAuditioningRef.current) {
+          drawPracticeCanvas();
+        }
+      }
+    }
+  };
 
   // Sync mute state with reference audio element
   useEffect(() => {
@@ -1134,15 +1265,34 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
         setCurrentTimeDisplay(currentTime);
       }
 
-      // Pitch Range derived from clean contour or notes
+      // Pitch Range derived from clean contour or notes with padding for exploration
       const validContourMidis = rawContour.filter((p) => p.midi > 0).map((p) => p.midi);
       const allMidis = validContourMidis.length > 0 ? validContourMidis : effectiveNotes.map((n) => n.midi);
-      const minMidi = allMidis.length > 0 ? Math.max(36, Math.floor(Math.min(...allMidis)) - 2) : 48;
-      const maxMidi = allMidis.length > 0 ? Math.min(84, Math.ceil(Math.max(...allMidis)) + 2) : 72;
-      const midiRange = maxMidi - minMidi || 12;
+      const minMidi = allMidis.length > 0 ? Math.max(24, Math.floor(Math.min(...allMidis)) - 4) : 36;
+      const maxMidi = allMidis.length > 0 ? Math.min(96, Math.ceil(Math.max(...allMidis)) + 4) : 76;
+      const totalKeys = maxMidi - minMidi + 1;
 
       const axisY = height - 20;
       const hideReferenceGraph = blindMode && isPracticing;
+
+      const keyHeight = Math.max(16, Math.floor(axisY / totalKeys));
+      const totalContentHeight = totalKeys * keyHeight;
+      const maxScrollY = Math.max(0, totalContentHeight - axisY);
+      maxScrollYRef.current = maxScrollY;
+
+      // Auto-center vertically on notes on first load
+      if (!hasInitializedScrollRef.current && allMidis.length > 0 && maxScrollY > 0) {
+        const avgMidi = (Math.min(...allMidis) + Math.max(...allMidis)) / 2;
+        const targetY = (maxMidi - avgMidi) * keyHeight;
+        const initialScroll = Math.max(0, Math.min(maxScrollY, targetY - axisY / 2));
+        pitchScrollOffsetRef.current = initialScroll;
+        hasInitializedScrollRef.current = true;
+      }
+
+      const currentScrollY = Math.max(0, Math.min(maxScrollY, pitchScrollOffsetRef.current));
+      pitchScrollOffsetRef.current = currentScrollY;
+
+      const midiToY = (m: number) => (maxMidi - m) * keyHeight - currentScrollY;
 
       // =========================================================================
       // VOCAL MODE: Reference-Video Style Smooth Contour + Concentric Ring
@@ -1154,11 +1304,11 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
         const pixelsPerSecond = 145;
 
         const timeToX = (t: number) => centerX + (t - currentTime) * pixelsPerSecond;
-        const midiToY = (m: number) => height - ((m - minMidi) / midiRange) * (height - 48) - 28;
 
         // 1. Subtle Horizontal Staff Lines & Left Note Axis
         for (let m = minMidi; m <= maxMidi; m++) {
           const y = midiToY(m);
+          if (y < -10 || y > axisY + 10) continue;
           ctx.strokeStyle = m % 12 === 0 ? 'rgba(51, 65, 85, 0.35)' : 'rgba(30, 41, 59, 0.18)';
           ctx.lineWidth = 1;
           ctx.beginPath();
@@ -1395,10 +1545,6 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
       const plotWidth = width - PIANO_WIDTH;
       const gateX = PIANO_WIDTH + plotWidth * 0.25;
       const pixelsPerSecond = 145;
-
-      const totalKeys = Math.max(12, midiRange + 1);
-      const keyHeight = Math.max(14, axisY / totalKeys);
-      const midiToY = (m: number) => (maxMidi - m) * keyHeight;
       const timeToX = (t: number) => gateX + (t - currentTime) * pixelsPerSecond;
 
       // Detect live pitch & target match
@@ -1650,6 +1796,25 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
       ctx.fillStyle = '#ffffff';
       ctx.fillText(timeText, badgeX + 6, badgeY + 13);
 
+      // Vertical Scrollbar Indicator (Visible when keys exceed canvas viewport)
+      if (maxScrollY > 0) {
+        const barWidth = 6;
+        const barX = width - barWidth - 3;
+        const trackH = axisY;
+        const thumbH = Math.max(28, (axisY / totalContentHeight) * trackH);
+        const thumbY = (currentScrollY / maxScrollY) * (trackH - thumbH);
+
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.65)';
+        ctx.beginPath();
+        ctx.roundRect(barX, 0, barWidth, trackH, 3);
+        ctx.fill();
+
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.55)';
+        ctx.beginPath();
+        ctx.roundRect(barX, thumbY, barWidth, thumbH, 3);
+        ctx.fill();
+      }
+
 // Central countdown HUD rendered as React overlay over canvas
     } catch (err) {
       console.error('Practice canvas render error:', err);
@@ -1658,9 +1823,22 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
 
   useEffect(() => {
     drawPracticeCanvas();
-  }, [currentTimeFromAudio(audioRef.current), transposeSemitones, practiceMode, rangeStartIndex, rangeEndIndex, studioType, blindMode, showPostBlindAnalysis, metronomeGrid]);
+  }, [
+    currentTimeFromAudio(audioRef.current),
+    transposeSemitones,
+    practiceMode,
+    rangeStartIndex,
+    rangeEndIndex,
+    studioType,
+    blindMode,
+    showPostBlindAnalysis,
+    metronomeGrid,
+    pitchScrollOffset,
+    pianoRollHeight,
+    isFullscreen,
+  ]);
 
-  // Click directly on canvas to select and audition a note
+  // Click directly on canvas to select and audition a note, or drag to pan
   const handleCanvasMouseDown = (e: React.MouseEvent<HTMLCanvasElement>) => {
     const canvas = canvasRef.current;
     if (!canvas || effectiveNotes.length === 0) return;
@@ -1687,20 +1865,23 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
 
     const validContourMidis = rawContour.filter((p) => p.midi > 0).map((p) => p.midi);
     const allMidis = validContourMidis.length > 0 ? validContourMidis : effectiveNotes.map((n) => n.midi);
-    const minMidi = allMidis.length > 0 ? Math.max(36, Math.floor(Math.min(...allMidis)) - 2) : 48;
-    const maxMidi = allMidis.length > 0 ? Math.min(84, Math.ceil(Math.max(...allMidis)) + 2) : 72;
-    const midiRange = maxMidi - minMidi || 12;
-    const totalKeys = Math.max(12, midiRange + 1);
-    const keyHeight = Math.max(14, (height - 20) / totalKeys);
+    const minMidi = allMidis.length > 0 ? Math.max(24, Math.floor(Math.min(...allMidis)) - 4) : 36;
+    const maxMidi = allMidis.length > 0 ? Math.min(96, Math.ceil(Math.max(...allMidis)) + 4) : 76;
+    const totalKeys = maxMidi - minMidi + 1;
+    const axisY = height - 20;
+    const keyHeight = Math.max(16, Math.floor(axisY / totalKeys));
+    const currentScrollY = pitchScrollOffsetRef.current;
 
+    let clickedNote = false;
     for (let i = 0; i < effectiveNotes.length; i++) {
       const n = effectiveNotes[i];
       const nx = anchorX + (n.start - currentTime) * pixelsPerSecond;
       const nw = Math.max(8, n.duration * pixelsPerSecond);
-      const ny = studioType === 'instrument' ? (maxMidi - n.midi) * keyHeight : height - ((n.midi - minMidi) / midiRange) * (height - 48) - 34;
-      const nh = studioType === 'instrument' ? keyHeight : 18;
+      const ny = (maxMidi - n.midi) * keyHeight - currentScrollY;
+      const nh = keyHeight;
 
       if (clickX >= nx - 4 && clickX <= nx + nw + 4 && clickY >= ny - 4 && clickY <= ny + nh + 4) {
+        clickedNote = true;
         if (e.shiftKey) {
           if (i < rangeStartIndex) {
             setRangeStartIndex(i);
@@ -1724,6 +1905,15 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
         break;
       }
     }
+
+    // If clicked empty canvas space, initiate panning
+    if (!clickedNote) {
+      isPanningCanvasRef.current = true;
+      panStartXRef.current = e.clientX;
+      panStartTimeRef.current = currentTime;
+      panStartYRef.current = e.clientY;
+      panStartScrollYRef.current = currentScrollY;
+    }
   };
 
   const handleCanvasMouseMove = (e: React.MouseEvent<HTMLCanvasElement>) => {
@@ -1738,6 +1928,27 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
     const plotWidth = width - leftMargin;
     const anchorX = studioType === 'instrument' ? leftMargin + plotWidth * 0.25 : leftMargin + plotWidth * 0.45;
     const pixelsPerSecond = 145;
+
+    // Pan canvas smoothly across time and pitch
+    if (isPanningCanvasRef.current) {
+      const deltaX = e.clientX - panStartXRef.current;
+      const timeDelta = -(deltaX / pixelsPerSecond);
+      if (audioRef.current && duration > 0) {
+        const newTime = Math.max(0, Math.min(duration, panStartTimeRef.current + timeDelta));
+        audioRef.current.currentTime = newTime;
+        setCurrentTimeDisplay(newTime);
+      }
+      if (maxScrollYRef.current > 0) {
+        const deltaY = e.clientY - panStartYRef.current;
+        const newScroll = Math.max(0, Math.min(maxScrollYRef.current, panStartScrollYRef.current - deltaY));
+        pitchScrollOffsetRef.current = newScroll;
+        setPitchScrollOffset(newScroll);
+      }
+      if (!isPracticing && !isAuditioningRef.current) {
+        drawPracticeCanvas();
+      }
+      return;
+    }
 
     // Check hover on end marker
     if (practiceMode === 'note' && rangeEndNote) {
@@ -1771,6 +1982,7 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
 
   const handleCanvasMouseUp = () => {
     isDraggingEndMarkerRef.current = false;
+    isPanningCanvasRef.current = false;
   };
 
   // Double-click to reset phrase selection to default longest note cluster
@@ -1791,18 +2003,19 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
 
     const validContourMidis = rawContour.filter((p) => p.midi > 0).map((p) => p.midi);
     const allMidis = validContourMidis.length > 0 ? validContourMidis : effectiveNotes.map((n) => n.midi);
-    const minMidi = allMidis.length > 0 ? Math.max(36, Math.floor(Math.min(...allMidis)) - 2) : 48;
-    const maxMidi = allMidis.length > 0 ? Math.min(84, Math.ceil(Math.max(...allMidis)) + 2) : 72;
-    const midiRange = maxMidi - minMidi || 12;
-    const totalKeys = Math.max(12, midiRange + 1);
-    const keyHeight = Math.max(14, (height - 20) / totalKeys);
+    const minMidi = allMidis.length > 0 ? Math.max(24, Math.floor(Math.min(...allMidis)) - 4) : 36;
+    const maxMidi = allMidis.length > 0 ? Math.min(96, Math.ceil(Math.max(...allMidis)) + 4) : 76;
+    const totalKeys = maxMidi - minMidi + 1;
+    const axisY = height - 20;
+    const keyHeight = Math.max(16, Math.floor(axisY / totalKeys));
+    const currentScrollY = pitchScrollOffsetRef.current;
 
     for (let i = 0; i < effectiveNotes.length; i++) {
       const n = effectiveNotes[i];
       const nx = anchorX + (n.start - currentTime) * pixelsPerSecond;
       const nw = Math.max(8, n.duration * pixelsPerSecond);
-      const ny = studioType === 'instrument' ? (maxMidi - n.midi) * keyHeight : height - ((n.midi - minMidi) / midiRange) * (height - 48) - 34;
-      const nh = studioType === 'instrument' ? keyHeight : 18;
+      const ny = (maxMidi - n.midi) * keyHeight - currentScrollY;
+      const nh = keyHeight;
 
       if (clickX >= nx - 4 && clickX <= nx + nw + 4 && clickY >= ny - 4 && clickY <= ny + nh + 4) {
         const smartEnd = findSmartPhraseEndIndex(effectiveNotes, i);
@@ -2692,19 +2905,73 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
       />
 
       {/* Dual Layer Real-time Pitch Canvas Container */}
-      <div className="daw-panel p-4 border border-slate-800 bg-slate-900/50 rounded-2xl space-y-2 relative">
-        <div className="flex items-center justify-between text-xs text-slate-400 px-1">
-          <span className={`flex items-center gap-1.5 ${studioType === 'vocal' ? 'text-sky-300' : 'text-cyan-300'}`}>
-            <span className={`w-3 h-2 rounded-xs ${studioType === 'vocal' ? 'bg-sky-400/30 border border-sky-400' : 'bg-cyan-500/30 border border-cyan-400'}`}></span>
-            {studioType === 'vocal' ? 'Upcoming Melody Contour (Turns Neon Green behind cursor when matched)' : 'Incoming Notes -> Rectangular Gate'}
-          </span>
-          <span className="flex items-center gap-1.5 text-rose-300">
-            <span className="w-2.5 h-2.5 bg-rose-500 rounded-full"></span>
-            {studioType === 'vocal' ? 'Off-Pitch Singing Trace (Red)' : 'Gate Turns Green on Hit / Red on Wrong Note'}
-          </span>
+      <div
+        ref={pianoRollContainerRef}
+        className={
+          isFullscreen
+            ? "fixed inset-0 z-50 p-4 md:p-6 bg-slate-950 flex flex-col justify-between overflow-hidden shadow-2xl backdrop-blur-xl"
+            : "daw-panel p-4 border border-slate-800 bg-slate-900/50 rounded-2xl space-y-2 relative"
+        }
+      >
+        <div className="flex items-center justify-between text-xs text-slate-400 px-1 pb-1">
+          <div className="flex items-center gap-4 flex-wrap">
+            <span className={`flex items-center gap-1.5 ${studioType === 'vocal' ? 'text-sky-300' : 'text-cyan-300'}`}>
+              <span className={`w-3 h-2 rounded-xs ${studioType === 'vocal' ? 'bg-sky-400/30 border border-sky-400' : 'bg-cyan-500/30 border border-cyan-400'}`}></span>
+              {studioType === 'vocal' ? 'Upcoming Melody Contour' : 'Incoming Notes -> Rectangular Gate'}
+            </span>
+            <span className="flex items-center gap-1.5 text-rose-300">
+              <span className="w-2.5 h-2.5 bg-rose-500 rounded-full"></span>
+              {studioType === 'vocal' ? 'Off-Pitch Singing Trace (Red)' : 'Gate Turns Green on Hit / Red on Wrong'}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2">
+            {!isFullscreen && (
+              <div className="flex items-center gap-1 text-[11px] font-mono bg-slate-950 border border-slate-800 rounded-lg px-2 py-0.5">
+                <span className="text-slate-400 text-[10px] uppercase font-bold mr-1">Height:</span>
+                <button
+                  type="button"
+                  onClick={() => setPianoRollHeight((h) => Math.max(220, h - 50))}
+                  className="text-slate-400 hover:text-white px-1 font-bold cursor-pointer"
+                  title="Decrease height (-50px)"
+                >
+                  -
+                </button>
+                <span className="text-slate-300 min-w-8 text-center">{pianoRollHeight}px</span>
+                <button
+                  type="button"
+                  onClick={() => setPianoRollHeight((h) => Math.min(1000, h + 50))}
+                  className="text-slate-400 hover:text-white px-1 font-bold cursor-pointer"
+                  title="Increase height (+50px)"
+                >
+                  +
+                </button>
+              </div>
+            )}
+
+            {/* Small, White Fullscreen Toggle Button in the Top Right */}
+            <button
+              type="button"
+              onClick={toggleFullscreen}
+              className="p-1.5 rounded-lg bg-white hover:bg-slate-200 text-slate-950 shadow-md transition-all cursor-pointer flex items-center justify-center shrink-0"
+              title={isFullscreen ? "Exit Fullscreen (Esc)" : "Fullscreen Piano Roll"}
+              aria-label="Toggle Fullscreen"
+            >
+              {isFullscreen ? (
+                <Minimize2 className="w-3.5 h-3.5 text-slate-950 stroke-[2.5]" />
+              ) : (
+                <Maximize2 className="w-3.5 h-3.5 text-slate-950 stroke-[2.5]" />
+              )}
+            </button>
+          </div>
         </div>
 
-        <div className="relative rounded-xl overflow-hidden border border-slate-800/90 bg-[#070b12]">
+        <div
+          className={`relative rounded-xl overflow-hidden border border-slate-800/90 bg-[#070b12] flex flex-col ${
+            isFullscreen ? "flex-1 w-full min-h-0" : ""
+          }`}
+          style={!isFullscreen ? { height: `${pianoRollHeight}px` } : undefined}
+        >
           <canvas
             ref={canvasRef}
             onMouseDown={handleCanvasMouseDown}
@@ -2712,9 +2979,16 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
             onMouseUp={handleCanvasMouseUp}
             onMouseLeave={handleCanvasMouseUp}
             onDoubleClick={handleCanvasDoubleClick}
-            className="w-full h-80 block"
-            style={{ cursor: isDraggingEndMarkerRef.current || isHoveringEndMarker ? 'col-resize' : 'pointer' }}
-            title="Click note to select longest-note phrase, drag amber marker to adjust, double-click to reset"
+            onWheel={handleCanvasWheel}
+            className="w-full h-full block flex-1"
+            style={{
+              cursor: isDraggingEndMarkerRef.current || isHoveringEndMarker
+                ? 'col-resize'
+                : isPanningCanvasRef.current
+                ? 'grabbing'
+                : 'grab',
+            }}
+            title="Wheel to scroll pitch/time, drag background to pan, click note to select phrase, drag amber marker to adjust"
           />
 
           {/* Waiting for First Note HUD Overlay */}
@@ -2771,6 +3045,142 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
             </div>
           )}
         </div>
+
+        {/* Mini Overview Timeline Scrubber */}
+        <div className="px-3 py-2 bg-slate-950/90 border border-slate-800/80 rounded-xl flex items-center gap-3 select-none">
+          <div className="flex items-center gap-1.5 text-[11px] font-mono text-slate-400 shrink-0">
+            <Clock className="w-3 h-3 text-cyan-400" />
+            <span className="font-semibold text-white">{currentTimeDisplay.toFixed(1)}s</span>
+            <span className="text-slate-600">/</span>
+            <span>{duration.toFixed(1)}s</span>
+          </div>
+
+          <div
+            onMouseDown={handleTimelineScrubMouseDown}
+            className="relative flex-1 h-3.5 bg-slate-900 hover:bg-slate-850 rounded-full cursor-pointer overflow-hidden border border-slate-800 transition-colors"
+            title="Click or drag to scroll anywhere across the timeline"
+          >
+            {/* Note Distribution Markers */}
+            {effectiveNotes.map((n, i) => {
+              const leftPct = (n.start / (duration || 1)) * 100;
+              const widthPct = Math.max(0.6, (n.duration / (duration || 1)) * 100);
+              return (
+                <div
+                  key={i}
+                  className="absolute top-0 bottom-0 bg-cyan-600/40 rounded-xs pointer-events-none"
+                  style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
+                />
+              );
+            })}
+
+            {/* Section Loop Window Highlight */}
+            {practiceMode === 'note' && rangeStartNote && (
+              <div
+                className="absolute top-0 bottom-0 bg-amber-500/35 border-x border-amber-400 pointer-events-none"
+                style={{
+                  left: `${(rangeStartNote.start / (duration || 1)) * 100}%`,
+                  width: `${Math.max(1, ((maxSectionEndSec - rangeStartNote.start) / (duration || 1)) * 100)}%`,
+                }}
+              />
+            )}
+
+            {/* Playhead Marker */}
+            <div
+              className="absolute top-0 bottom-0 w-1.5 bg-cyan-300 shadow-[0_0_8px_rgba(56,189,248,0.9)] rounded-full -translate-x-1/2 pointer-events-none"
+              style={{ left: `${((audioRef.current?.currentTime || currentTimeDisplay) / (duration || 1)) * 100}%` }}
+            />
+          </div>
+
+          {/* Quick Jump Buttons */}
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                if (audioRef.current) {
+                  audioRef.current.currentTime = 0;
+                  setCurrentTimeDisplay(0);
+                  drawPracticeCanvas();
+                }
+              }}
+              className="px-2 py-0.5 rounded-md bg-slate-800 hover:bg-slate-700 text-[10px] font-mono text-slate-300 hover:text-white transition-all cursor-pointer"
+              title="Rewind to Start (0s)"
+            >
+              0s
+            </button>
+            {rangeStartNote && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (audioRef.current) {
+                    const t = Math.max(0, rangeStartNote.start - 0.05);
+                    audioRef.current.currentTime = t;
+                    setCurrentTimeDisplay(t);
+                    drawPracticeCanvas();
+                  }
+                }}
+                className="px-2 py-0.5 rounded-md bg-amber-950/80 hover:bg-amber-900 border border-amber-600/50 text-[10px] font-mono text-amber-300 transition-all cursor-pointer"
+                title="Scroll to Section Start"
+              >
+                Section
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Drag Handle to Resize Piano Roll Height (When NOT in Fullscreen) */}
+        {!isFullscreen && (
+          <div
+            onMouseDown={handleHeightResizeMouseDown}
+            className="group w-full py-1.5 cursor-ns-resize flex items-center justify-center hover:bg-slate-800/60 transition-colors rounded-b-xl border-t border-slate-800/80 select-none bg-slate-950/40"
+            title="Drag up or down to resize Piano Roll height"
+          >
+            <div className="w-14 h-1 bg-slate-700/80 group-hover:bg-cyan-400 group-hover:w-20 rounded-full transition-all" />
+          </div>
+        )}
+
+        {/* Floating Mini Practice Bar in Fullscreen Mode */}
+        {isFullscreen && (
+          <div className="flex items-center justify-between gap-3 p-3 bg-slate-900/90 border border-slate-800 rounded-xl mt-2 select-none">
+            {/* Section Controls */}
+            {practiceMode === 'note' && rangeStartNote && rangeEndNote ? (
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-mono text-amber-300 font-bold">
+                  Section: #{actualStartIdx + 1} ({rangeStartNote.note_name}) → #{actualEndIdx + 1} ({rangeEndNote.note_name})
+                </span>
+                <button
+                  type="button"
+                  onClick={playAudition}
+                  className="px-3 py-1 rounded-lg bg-sky-950/80 hover:bg-sky-900 border border-sky-600/60 text-xs font-semibold text-sky-300 transition-all cursor-pointer"
+                >
+                  Hear Section
+                </button>
+              </div>
+            ) : (
+              <div className="text-xs text-slate-400 font-mono">Full Audio Practice Mode</div>
+            )}
+
+            {/* Play/Stop Button in Fullscreen */}
+            <div className="flex items-center gap-3">
+              {!isPracticing ? (
+                <button
+                  onClick={handleStartPracticeClick}
+                  className="flex items-center gap-2 px-5 py-2 bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-slate-950 font-bold rounded-xl text-xs shadow-lg transition-all cursor-pointer"
+                >
+                  <Play className="w-4 h-4 fill-slate-950" />
+                  Start Practice
+                </button>
+              ) : (
+                <button
+                  onClick={stopPracticeSession}
+                  className="flex items-center gap-2 px-5 py-2 bg-gradient-to-r from-rose-500 to-red-600 hover:from-rose-400 hover:to-red-500 text-white font-bold rounded-xl text-xs shadow-lg transition-all cursor-pointer"
+                >
+                  <Square className="w-4 h-4 fill-white" />
+                  Stop Practice
+                </button>
+              )}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Evaluation Results Modal */}

@@ -379,7 +379,7 @@ export function App() {
       />
 
       {/* DAW Footer Status Bar */}
-      <footer className="h-8 border-t border-slate-800/80 bg-slate-950/80 px-6 flex items-center justify-between text-[11px] text-slate-400 font-mono">
+      <footer className="h-8 border-t border-slate-800/80 bg-slate-950/90 backdrop-blur-md px-6 flex items-center justify-between text-[11px] text-slate-400 font-mono">
         <div className="flex items-center gap-4">
           <span className="flex items-center gap-1.5">
             <span className="w-2 h-2 rounded-full bg-emerald-400"></span>
@@ -398,7 +398,7 @@ export function App() {
         </div>
 
         <div className="flex items-center gap-3">
-          <span>Practune Studio v1.0 MVP</span>
+          <span>Practune Studio</span>
         </div>
       </footer>
     </div>

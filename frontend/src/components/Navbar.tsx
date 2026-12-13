@@ -35,18 +35,15 @@ export const Navbar: React.FC<NavbarProps> = ({
   onSaveAsProject,
 }) => {
   return (
-    <header className="h-16 border-b border-slate-800 bg-slate-950/80 backdrop-blur-md sticky top-0 z-40 px-6 flex items-center justify-between">
+    <header className="h-16 border-b border-slate-800/80 bg-slate-950/85 backdrop-blur-xl sticky top-0 z-40 px-6 flex items-center justify-between shadow-[0_4px_24px_rgba(0,0,0,0.35)]">
       <div className="flex items-center gap-3">
-        <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-cyan-500 via-blue-600 to-indigo-600 flex items-center justify-center shadow-lg shadow-cyan-500/20">
+        <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-cyan-500 via-blue-600 to-indigo-600 flex items-center justify-center shadow-lg shadow-cyan-500/20 ring-1 ring-white/15">
           <Music2 className="w-5 h-5 text-white" />
         </div>
         <div>
           <div className="flex items-center gap-2">
             <span className="text-xl font-bold tracking-tight bg-gradient-to-r from-white via-slate-200 to-cyan-400 bg-clip-text text-transparent">
               Practune Studio
-            </span>
-            <span className="ml-1 text-xs font-semibold px-2 py-0.5 rounded-full bg-cyan-950 border border-cyan-700/50 text-cyan-300">
-              AI MVP
             </span>
           </div>
           {hasAudio && (
@@ -65,13 +62,13 @@ export const Navbar: React.FC<NavbarProps> = ({
         </div>
       </div>
 
-      <nav className="flex items-center gap-1 bg-slate-900/90 border border-slate-800/80 p-1 rounded-xl">
+      <nav className="flex items-center gap-1 bg-slate-900/80 border border-slate-800/90 p-1 rounded-xl shadow-inner">
         <button
           onClick={() => setActiveTab('dashboard')}
           className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-sm font-medium transition-all ${
             activeTab === 'dashboard'
-              ? 'bg-slate-800 text-cyan-400 shadow-sm'
-              : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/40'
+              ? 'bg-slate-800/95 text-cyan-300 border border-slate-700/70 shadow-sm'
+              : 'border border-transparent text-slate-400 hover:text-slate-200 hover:bg-slate-800/40'
           }`}
         >
           <Library className="w-4 h-4" />
@@ -82,8 +79,8 @@ export const Navbar: React.FC<NavbarProps> = ({
           onClick={() => setActiveTab('workspace')}
           className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-sm font-medium transition-all ${
             activeTab === 'workspace'
-              ? 'bg-slate-800 text-cyan-400 shadow-sm'
-              : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/40'
+              ? 'bg-slate-800/95 text-cyan-300 border border-slate-700/70 shadow-sm'
+              : 'border border-transparent text-slate-400 hover:text-slate-200 hover:bg-slate-800/40'
           }`}
         >
           <Sliders className="w-4 h-4" />
@@ -96,10 +93,10 @@ export const Navbar: React.FC<NavbarProps> = ({
           disabled={!hasTranscription}
           className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-sm font-medium transition-all ${
             activeTab === 'visualization'
-              ? 'bg-slate-800 text-cyan-400 shadow-sm'
+              ? 'bg-slate-800/95 text-cyan-300 border border-slate-700/70 shadow-sm'
               : hasTranscription
-              ? 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/40'
-              : 'text-slate-600 cursor-not-allowed opacity-60'
+              ? 'border border-transparent text-slate-400 hover:text-slate-200 hover:bg-slate-800/40'
+              : 'border border-transparent text-slate-600 cursor-not-allowed opacity-60'
           }`}
           title={!hasTranscription ? 'Transcribe audio first to view' : ''}
         >
@@ -113,10 +110,10 @@ export const Navbar: React.FC<NavbarProps> = ({
           disabled={!hasTranscription}
           className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-sm font-medium transition-all ${
             activeTab === 'practice'
-              ? 'bg-slate-800 text-cyan-400 shadow-sm'
+              ? 'bg-slate-800/95 text-cyan-300 border border-slate-700/70 shadow-sm'
               : hasTranscription
-              ? 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/40'
-              : 'text-slate-600 cursor-not-allowed opacity-60'
+              ? 'border border-transparent text-slate-400 hover:text-slate-200 hover:bg-slate-800/40'
+              : 'border border-transparent text-slate-600 cursor-not-allowed opacity-60'
           }`}
           title={!hasTranscription ? 'Transcribe audio first to practice' : ''}
         >
@@ -128,7 +125,7 @@ export const Navbar: React.FC<NavbarProps> = ({
         {hasAudio && onSaveProject && (
           <button
             onClick={onSaveProject}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium transition-all text-slate-300 hover:text-white hover:bg-slate-800/40 cursor-pointer"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-transparent text-sm font-medium transition-all text-slate-300 hover:text-white hover:bg-slate-800/40 cursor-pointer"
             title={isDirty ? 'Save Project (Unsaved Changes)' : 'Project Saved'}
           >
             <Save className={`w-4 h-4 ${isDirty ? 'text-cyan-400' : 'text-slate-400'}`} />
@@ -139,7 +136,7 @@ export const Navbar: React.FC<NavbarProps> = ({
         {hasAudio && onSaveAsProject && (
           <button
             onClick={onSaveAsProject}
-            className="p-1.5 rounded-lg text-sm font-medium transition-all text-slate-400 hover:text-slate-200 hover:bg-slate-800/40 cursor-pointer"
+            className="p-1.5 rounded-lg border border-transparent text-sm font-medium transition-all text-slate-400 hover:text-slate-200 hover:bg-slate-800/40 cursor-pointer"
             title="Save As Copy"
           >
             <Copy className="w-4 h-4" />
@@ -150,8 +147,8 @@ export const Navbar: React.FC<NavbarProps> = ({
           onClick={() => setActiveTab('settings')}
           className={`p-1.5 rounded-lg text-sm font-medium transition-all ${
             activeTab === 'settings'
-              ? 'bg-slate-800 text-cyan-400 shadow-sm'
-              : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/40'
+              ? 'bg-slate-800/95 text-cyan-300 border border-slate-700/70 shadow-sm'
+              : 'border border-transparent text-slate-400 hover:text-slate-200 hover:bg-slate-800/40'
           }`}
           title="Studio Settings"
         >

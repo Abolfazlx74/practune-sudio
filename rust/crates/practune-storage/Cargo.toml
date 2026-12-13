@@ -1,0 +1,13 @@
+[package]
+name = "practune-storage"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+practune-types.workspace = true
+practune-dsp.workspace = true
+practune-audio-io.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+uuid.workspace = true
+thiserror.workspace = true

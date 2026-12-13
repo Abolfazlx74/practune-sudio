@@ -1,0 +1,14 @@
+[package]
+name = "practune-dsp"
+version.workspace = true
+edition.workspace = true
+
+[features]
+default = ["parallel"]
+parallel = ["dep:rayon"]
+
+[dependencies]
+practune-types.workspace = true
+realfft.workspace = true
+rustfft.workspace = true
+rayon = { workspace = true, optional = true }

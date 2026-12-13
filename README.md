@@ -1,14 +1,17 @@
 # 🎵 Practune — AI Music Analysis & Interactive Learning Studio
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Python-3.11+-3776AB?style=for-the-badge&logo=python&logoColor=white" alt="Python 3.11+"/>
-  <img src="https://img.shields.io/badge/FastAPI-0.115+-009688?style=for-the-badge&logo=fastapi&logoColor=white" alt="FastAPI"/>
+  <img src="https://img.shields.io/badge/Rust-1.91+-CE422B?style=for-the-badge&logo=rust&logoColor=white" alt="Rust"/>
+  <img src="https://img.shields.io/badge/Axum-0.8-1F2937?style=for-the-badge&logo=rust&logoColor=white" alt="Axum"/>
+  <img src="https://img.shields.io/badge/WebAssembly-WASM-654FF0?style=for-the-badge&logo=webassembly&logoColor=white" alt="WebAssembly"/>
   <img src="https://img.shields.io/badge/React-19.0-61DAFB?style=for-the-badge&logo=react&logoColor=black" alt="React 19"/>
   <img src="https://img.shields.io/badge/TypeScript-5.7-3178C6?style=for-the-badge&logo=typescript&logoColor=white" alt="TypeScript"/>
   <img src="https://img.shields.io/badge/Vite-6.0-646CFF?style=for-the-badge&logo=vite&logoColor=white" alt="Vite"/>
   <img src="https://img.shields.io/badge/Web%20Audio-API-FF6B6B?style=for-the-badge&logo=w3c&logoColor=white" alt="Web Audio API"/>
   <img src="https://img.shields.io/badge/License-MIT-blue?style=for-the-badge" alt="License"/>
 </p>
+
+> **Rust-First Architecture:** Practune Studio's backend and real-time client pitch DSP are now powered by **Rust (`Axum` + `basic-pitch-rs` / `tract` + `practune-wasm`)** with **zero Python runtime requirement**, **263× faster model loading (~51 ms)**, **28.8× lower RAM (~21 MB)**, and **25×–37× faster YIN DSP**. See [`MIGRATION_REPORT.md`](MIGRATION_REPORT.md) and [`migration_tests/REGRESSION_REPORT.md`](migration_tests/REGRESSION_REPORT.md) for full details and real-audio regression benchmarks.
 
 ---
 
@@ -24,31 +27,31 @@ Whether you are a singer practicing pitch precision, a musician transcribing mel
 
 ```mermaid
 flowchart TD
-    subgraph Client ["Frontend (React 19 + TypeScript + Web Audio API)"]
+    subgraph Client ["Frontend (React 19 + TypeScript + WebAssembly)"]
         UI["Studio Interface (DAW Theme)"]
         WAVE["Interactive Waveform (1x-8x Zoom & Slice Tool)"]
         PR["Interactive Piano Roll (Synth Audition & Editing)"]
         SM["Sheet Music Notation (OpenSheetMusicDisplay)"]
         PT["Pitch Contour Timeline (F0 vs Simplified)"]
-        PS["Practice Studio (Client YIN Pitch Tracker @ 60 FPS)"]
+        PS["Practice Studio (Rust WASM YIN Pitch Tracker @ 60 FPS)"]
         MUTE["Track Mute / A Cappella Toggle"]
     end
 
-    subgraph API ["Backend API (FastAPI + Uvicorn)"]
-        Router["FastAPI Application Router (/api)"]
-        Val["Audio Validator & Normalizer"]
-        DSP_Noise["Spectral Gating Noise Reducer"]
+    subgraph API ["Backend API (Rust — Axum 0.8 + Tokio)"]
+        Router["Axum REST Application Router (/api)"]
+        Val["Symphonia Decoder & Rubato Resampler"]
+        DSP_Noise["STFT Spectral Gating Noise Reducer"]
         DSP_Trim["Sub-sample Audio Slicing Engine"]
-        F0_YIN["Probabilistic YIN F0 Pitch Tracker"]
+        F0_YIN["Basic Pitch Neural (tract) & YIN Pitch Tracker"]
         Onset["Spectral Flux Onset Segmentation"]
-        KeyBPM["Krumhansl-Schmuckler Key & BPM Analyzer"]
+        KeyBPM["Krumhansl-Schmuckler Key & Hybrid BPM"]
         NewTone["FL Studio NewTone Pitch Centering"]
         Eval["Multi-Factor Practice Evaluation Engine"]
-        Exp_Midi["MIDI 1.0 Generator (Mido)"]
-        Exp_XML["MusicXML 3.1 Exporter"]
+        Exp_Midi["MIDI 1.0 Generator (midly)"]
+        Exp_XML["MusicXML 3.1 Exporter (quick-xml)"]
     end
 
-    subgraph Storage ["Local Storage & Cache"]
+    subgraph Storage ["Local Storage (storage/)"]
         Uploads["storage/uploads/ (Originals)"]
         Processed["storage/processed/ (Cleaned & Slices)"]
         Transcriptions["storage/transcriptions/ (JSON Metadata)"]
@@ -160,130 +163,63 @@ flowchart TD
 |---|---|
 | **Frontend Framework** | React 19, TypeScript, Vite 6 |
 | **Styling & UI** | Custom Glassmorphic DAW Dark Architecture, Tailwind CSS, Lucide Icons |
-| **Audio Processing (Web)**| Web Audio API, Canvas 2D API, Client-Side YIN Algorithm |
+| **Audio Processing (Web)**| Web Audio API, Canvas 2D API, **Rust WebAssembly YIN (`practune_dsp.wasm`, 24 KB)** with TS fallback |
 | **Sheet Music Engine** | OpenSheetMusicDisplay (OSMD), MusicXML 3.1 |
-| **Backend Framework** | Python 3.11+, FastAPI, Uvicorn (ASGI) |
-| **DSP & Audio Math** | NumPy, SciPy, SoundFile, Noisereduce |
-| **Music File Generation**| Mido (Standard MIDI File Format 1.0), MusicXML |
-| **Architecture** | RESTful JSON API, Local File System Cache, Zero Cloud Lock-in |
+| **Backend Framework** | **Rust (`Axum 0.8` + `Tokio`)** — 100% standalone native binary, zero Python runtime needed |
+| **Polyphonic ML Engine** | **`basic-pitch-rs`** (`tract-onnx` pure-Rust inference + bundled official `nmp.onnx`) |
+| **DSP & Audio I/O** | `practune-dsp`, `symphonia`, `rubato`, `hound`, `realfft`, `rustfft` |
+| **Music File Generation**| `midly` (Standard MIDI File Format 1.0), `quick-xml` (MusicXML 3.1) |
+| **Architecture** | RESTful JSON API, Local File System Cache (`storage/`), Zero Cloud Lock-in |
 
 ---
 
-## 💻 Installation & Setup Guide
+## 💻 Installation, Build & Running (Pure Rust)
 
 ### Prerequisites
-- **Python**: Version `3.11` or higher ([python.org](https://www.python.org/))
-- **Node.js**: Version `18.0` or higher ([nodejs.org](https://nodejs.org/))
+- **Rust Toolchain**: Stable Rust `1.91+` ([rustup.rs](https://rustup.rs/)) with `wasm32-unknown-unknown` target (for rebuilding WASM).
+- **Node.js**: Version `18.0+` ([nodejs.org](https://nodejs.org/)) for the React/Vite frontend.
 
----
-
-### Step 1: Clone or Navigate to the Repository
-```bash
-git clone https://github.com/your-username/practune.git
-cd practune
-```
-
----
-
-### Step 2: Backend Setup (Python / FastAPI)
-
-#### On Windows (PowerShell):
+### Quick Start (Windows)
+Double-click or run from `D:\practune`:
 ```powershell
-# Create virtual environment
-python -m venv backend\venv
+# Launch both Rust Backend (:8000) and Vite Frontend (:5173)
+.\run_all.bat
 
-# Activate virtual environment
-.\backend\venv\Scripts\Activate.ps1
-
-# Install backend dependencies
-pip install fastapi uvicorn python-multipart pydantic numpy scipy soundfile noisereduce mido
+# Or launch services individually:
+.\run_backend.bat
+.\run_frontend.bat
 ```
 
-#### On macOS / Linux:
-```bash
-# Create virtual environment
-python3 -m venv backend/venv
+### Building from Source (Rust Backend + WASM)
+```powershell
+# 1. Build Rust Backend (includes bundled Basic Pitch nmp.onnx model)
+cargo build --manifest-path rust/Cargo.toml --release --bin practune-server
 
-# Activate virtual environment
-source backend/venv/bin/activate
+# 2. Build Client Real-Time DSP WebAssembly Module (with simd128)
+rustup target add wasm32-unknown-unknown
+$env:RUSTFLAGS = "-C target-feature=+simd128"
+cargo build --manifest-path rust/Cargo.toml -p practune-wasm --target wasm32-unknown-unknown --release
+$env:RUSTFLAGS = ""
+Copy-Item rust/target/wasm32-unknown-unknown/release/practune_wasm.wasm frontend/public/practune_dsp.wasm
 
-# Install backend dependencies
-pip install fastapi uvicorn python-multipart pydantic numpy scipy soundfile noisereduce mido
-```
+# 3. Run Rust Backend API (http://127.0.0.1:8000)
+.\rust\target\release\practune-server.exe
 
----
-
-### Step 3: Frontend Setup (React / Vite)
-
-```bash
-# Navigate to the frontend directory
+# 4. Run Frontend Studio (http://127.0.0.1:5173)
 cd frontend
-
-# Install dependencies
 npm install
-
-# Return to root directory
-cd ..
-```
-
----
-
-## 🚀 Running Practune
-
-To run the application, open two terminal windows:
-
-### Terminal 1 — Backend API
-```powershell
-# Windows PowerShell
-cd D:\practune
-.\backend\venv\Scripts\Activate.ps1
-uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000 --reload
-```
-```bash
-# macOS / Linux
-cd practune
-source backend/venv/bin/activate
-uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000 --reload
-```
-- API Root: `http://127.0.0.1:8000`
-- Interactive Swagger Docs: `http://127.0.0.1:8000/docs`
-
----
-
-### Terminal 2 — Frontend Studio
-```bash
-cd frontend
 npm run dev
 ```
-- Open your browser at: **`http://localhost:5173`**
 
----
-
-## 🧪 Automated End-to-End Test Suite
-
-Practune includes a comprehensive integration test script that generates a synthetic test audio file, uploads it, runs preprocessing, cuts an audio slice, tests pitch transcription, applies NewTone smoothing, simulates practice evaluation, and tests MIDI/MusicXML exports:
-
+### Running Rust Test Suite
 ```powershell
-# Run E2E Test Suite
-.\backend\venv\Scripts\python.exe test_e2e_api.py
+# Run all 23 Rust unit, DSP matching, edge-case & Axum HTTP API tests
+cargo test --manifest-path rust/Cargo.toml --release
 ```
 
-Expected output:
-```text
-==================================================
-  PRACTUNE STUDIO — E2E TEST VERIFICATION SUITE
-==================================================
-[1/7] Testing API Health Check... SUCCESS!
-[2/7] Generating synthetic audio & testing Upload... SUCCESS!
-[3/7] Testing Audio Preprocessing (DSP Noise Reduction)... SUCCESS!
-[4/7] Testing Audio Trimming / Slicing... SUCCESS!
-[5/7] Testing Music Transcription (pYIN + Key/BPM)... SUCCESS!
-[6/7] Testing FL Studio NewTone Pitch Simplification... SUCCESS!
-[7/7] Testing Vocal Practice Evaluation & File Exports... SUCCESS!
-==================================================
-ALL E2E INTEGRATION TESTS PASSED PERFECTLY! (7/7)
-==================================================
-```
+> **Optional Environment Variables (`practune-server`):**
+> - `PRACTUNE_HOST` (default `127.0.0.1`), `PRACTUNE_PORT` (default `8000`)
+> - `PRACTUNE_STORAGE_DIR` (default auto-resolves `storage/`)
 
 ---
 
@@ -325,43 +261,37 @@ ALL E2E INTEGRATION TESTS PASSED PERFECTLY! (7/7)
 
 ```text
 practune/
-├── backend/
-│   ├── app/
-│   │   ├── main.py                  # FastAPI application router & endpoints
-│   │   ├── config.py                # Storage, upload dirs, and audio settings
-│   │   ├── models/
-│   │   │   └── schemas.py           # Pydantic data schemas
-│   │   └── services/
-│   │       ├── audio_service.py     # File I/O, format validation, waveform peaks
-│   │       ├── dsp_service.py       # Noise reduction, loudness norm, slicing
-│   │       ├── dsp_utils.py         # YIN F0 pitch tracking & onset detection
-│   │       ├── pitch_transcription.py# Audio-to-note segmentation & key/BPM analysis
-│   │       ├── pitch_correction.py   # NewTone-style pitch centering & variation smoothing
-│   │       ├── practice_service.py   # Evaluation engine (cents tolerance, timing, feedback)
-│   │       └── music_export.py       # MIDI (.mid) & MusicXML (.musicxml) generators
-│   └── storage/                     # Local storage (uploads, processed, transcriptions, exports)
+├── rust/
+│   ├── Cargo.toml                   # Pure-Rust workspace configuration
+│   └── crates/
+│       ├── practune-types/          # Canonical JSON schemas & constants
+│       ├── practune-dsp/            # YIN, STFT onsets, key, BPM, NewTone, evaluation, WAV
+│       ├── practune-audio-io/       # symphonia decode, rubato resample, spectral gate NR, hound
+│       ├── practune-transcription/  # basic-pitch-rs (tract) & YIN transcription orchestrator
+│       ├── practune-export/         # Standard MIDI (.mid) & MusicXML 3.1 (.musicxml)
+│       ├── practune-storage/        # Disk asset persistence & atomic cache
+│       ├── practune-server/         # Axum HTTP server + integration tests
+│       └── practune-wasm/           # Zero-copy WASM YIN pitch tracker (+simd128)
+├── storage/                         # Local storage (uploads, processed, transcriptions, exports)
 ├── frontend/
+│   ├── public/
+│   │   └── practune_dsp.wasm        # Compiled Rust WebAssembly DSP module
 │   ├── src/
 │   │   ├── App.tsx                  # Main studio interface
-│   │   ├── index.css                # Master DAW dark stylesheet & modal system
-│   │   ├── components/
-│   │   │   ├── Navbar.tsx           # DAW navigation header
-│   │   │   ├── Dashboard.tsx        # Session library, dropzone, demo generator
-│   │   │   ├── AudioWorkspace.tsx   # Waveform scrubber, zoom, cut tool, DSP controls
-│   │   │   ├── PianoRoll.tsx        # Canvas DAW piano roll with synth audition & editing
-│   │   │   ├── PitchTimeline.tsx    # Continuous F0 pitch contour vs simplified melody
-│   │   │   ├── SheetMusicView.tsx   # Musical notation staff & MusicXML renderer
-│   │   │   ├── PitchCorrectionControls.tsx # FL Studio NewTone sliders
-│   │   │   ├── PracticeStudio.tsx   # Live dual-layer pitch tracker & mute toggle
-│   │   │   ├── EvaluationModal.tsx  # Scrollable score breakdown, note table, confetti
-│   │   │   └── SettingsModal.tsx    # Practice tolerance & DSP thresholds
+│   │   ├── index.css                # Tailwind v4 + Master DAW dark stylesheet
+│   │   ├── components/              # React studio views & modals
 │   │   ├── services/
 │   │   │   ├── api.ts               # Backend API client
 │   │   │   ├── synth.ts             # Web Audio polyphonic synthesizer
-│   │   │   └── micPitchTracker.ts   # 60 FPS client-side YIN pitch detector
+│   │   │   ├── wasmPitch.ts         # Zero-copy WASM loader
+│   │   │   └── micPitchTracker.ts   # 60 FPS client-side WASM/TS YIN detector
 │   │   └── types/index.ts           # TypeScript type definitions
+│   ├── vite.config.ts               # Vite + Tailwind v4 Node plugin + API proxy
 │   └── package.json
-├── test_e2e_api.py                  # End-to-end integration test suite
+├── run_all.bat                      # One-click launch (Rust server + Vite frontend)
+├── run_backend.bat                  # Launch Rust Axum server
+├── run_frontend.bat                 # Launch Vite frontend
+├── MIGRATION_REPORT.md              # Architecture & regression report
 ├── .gitignore                       # Git ignore configuration
 └── README.md                        # Documentation
 ```

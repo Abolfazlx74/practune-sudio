@@ -1,0 +1,10 @@
+[package]
+name = "practune-wasm"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+practune-dsp = { path = "../practune-dsp", default-features = false }

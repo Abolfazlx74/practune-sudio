@@ -1,10 +1,5 @@
-# Virtual Environment & Python
-venv/
-backend/venv/
-__pycache__/
-*.py[cod]
-*$py.class
-*.pyd
+# Rust Build Artifacts
+rust/target/
 
 # Node & Frontend
 node_modules/
@@ -16,14 +11,16 @@ yarn-debug.log*
 yarn-error.log*
 
 # Audio storage & exports (binary audio files & temp cache)
-backend/storage/uploads/*
-backend/storage/processed/*
-backend/storage/exports/*
-backend/storage/transcriptions/*
-!backend/storage/uploads/.gitkeep
-!backend/storage/processed/.gitkeep
-!backend/storage/exports/.gitkeep
-!backend/storage/transcriptions/.gitkeep
+storage/uploads/*
+storage/uploads/metadata/*
+storage/processed/*
+storage/exports/*
+storage/transcriptions/*
+!storage/uploads/.gitkeep
+!storage/uploads/metadata/.gitkeep
+!storage/processed/.gitkeep
+!storage/exports/.gitkeep
+!storage/transcriptions/.gitkeep
 *.wav
 *.mp3
 *.flac

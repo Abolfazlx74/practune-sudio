@@ -1,3 +1,6 @@
+import { loadWasmPitchEngine, getLoadedWasmPitchEngine } from './wasmPitch';
+import type { WasmPitchEngine } from './wasmPitch';
+
 export interface LivePitchData {
   time: number;
   frequency: number;
@@ -34,12 +37,16 @@ export class MicPitchTracker {
   private history: LivePitchData[] = [];
   private onPitchCallback: ((data: LivePitchData) => void) | null = null;
   private recentMidis: number[] = [];
+  private wasmEngine: WasmPitchEngine | null = null;
+  private fallbackBuffer: Float32Array | null = null;
 
   public async start(onPitch: (data: LivePitchData) => void): Promise<void> {
     this.stop();
     this.history = [];
     this.recentMidis = [];
     this.onPitchCallback = onPitch;
+    // Load zero-copy Rust WASM pitch detector (non-blocking graceful fallback to TS)
+    this.wasmEngine = getLoadedWasmPitchEngine() || (await loadWasmPitchEngine());
 
     const AudioContextClass = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     this.audioCtx = new AudioContextClass({ latencyHint: 'interactive' });
@@ -86,26 +93,44 @@ export class MicPitchTracker {
   private loop = () => {
     if (!this.isTracking || !this.analyser || !this.audioCtx) return;
 
-    const buffer = new Float32Array(this.analyser.fftSize);
-    this.analyser.getFloatTimeDomainData(buffer);
-
-    // Calculate RMS for Voice Activity Detection
-    let sumSquares = 0;
-    for (let i = 0; i < buffer.length; i++) {
-      sumSquares += buffer[i] * buffer[i];
-    }
-    const rms = Math.sqrt(sumSquares / buffer.length);
+    const fftSize = this.analyser.fftSize;
+    const sampleRate = this.audioCtx.sampleRate;
     const nowTime = performance.now() / 1000 - this.startTime;
 
-    // YIN Pitch Detection
-    const sampleRate = this.audioCtx.sampleRate;
-    let { freq, confidence } = this.yinDetect(buffer, sampleRate);
+    let rms = 0;
+    let freq = 0;
+    let confidence = 0;
+    let isVoiced = false;
 
-    // Dynamic voiced gate: sensitive for delicate acoustic instruments (rms > 0.004) while rejecting background hum/hiss
-    const isVoiced = (
-      ((rms > 0.004 && confidence > 0.55) || (rms > 0.007 && confidence > 0.44)) &&
-      freq >= 55 && freq <= 2200
-    );
+    if (this.wasmEngine && fftSize <= this.wasmEngine.capacity) {
+      // Zero-copy write directly into Rust WASM linear memory
+      const wasmView = this.wasmEngine.getInputView(fftSize);
+      this.analyser.getFloatTimeDomainData(wasmView);
+      const res = this.wasmEngine.processFrame(fftSize, sampleRate);
+      rms = res.rms;
+      freq = res.freq;
+      confidence = res.confidence;
+      isVoiced = res.isVoiced;
+    } else {
+      if (!this.fallbackBuffer || this.fallbackBuffer.length !== fftSize) {
+        this.fallbackBuffer = new Float32Array(fftSize);
+      }
+      this.analyser.getFloatTimeDomainData(this.fallbackBuffer);
+
+      let sumSquares = 0;
+      for (let i = 0; i < this.fallbackBuffer.length; i++) {
+        sumSquares += this.fallbackBuffer[i] * this.fallbackBuffer[i];
+      }
+      rms = Math.sqrt(sumSquares / this.fallbackBuffer.length);
+
+      const detected = this.yinDetect(this.fallbackBuffer, sampleRate);
+      freq = detected.freq;
+      confidence = detected.confidence;
+      isVoiced = (
+        ((rms > 0.004 && confidence > 0.55) || (rms > 0.007 && confidence > 0.44)) &&
+        freq >= 55 && freq <= 2200
+      );
+    }
 
     let midi = 0;
     let noteName = '--';

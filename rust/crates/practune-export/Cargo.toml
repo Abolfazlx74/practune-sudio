@@ -1,0 +1,10 @@
+[package]
+name = "practune-export"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+practune-types.workspace = true
+midly.workspace = true
+quick-xml.workspace = true
+thiserror.workspace = true

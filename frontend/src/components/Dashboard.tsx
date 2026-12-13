@@ -169,8 +169,10 @@ export const Dashboard: React.FC<DashboardProps> = ({
   return (
     <div className="space-y-8 max-w-6xl mx-auto py-2">
       {/* Hero Welcome Banner */}
-      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-slate-900 via-slate-900/90 to-cyan-950/40 border border-slate-800/80 p-8 shadow-2xl">
-        <div className="max-w-2xl space-y-4">
+      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-slate-900 via-slate-900/95 to-cyan-950/45 border border-slate-800/90 p-8 shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_20px_50px_-15px_rgba(0,0,0,0.7)]">
+        <div className="pointer-events-none absolute -top-24 -right-24 w-72 h-72 rounded-full bg-cyan-500/10 blur-3xl"></div>
+        <div className="pointer-events-none absolute -bottom-24 right-1/3 w-64 h-64 rounded-full bg-indigo-500/10 blur-3xl"></div>
+        <div className="relative z-10 max-w-2xl space-y-4">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-cyan-950/70 border border-cyan-700/60 text-cyan-300 text-xs font-semibold">
             <Sparkles className="w-3.5 h-3.5 text-cyan-400" />
             Next-Gen Music Learning & Pitch Intelligence
@@ -223,12 +225,12 @@ export const Dashboard: React.FC<DashboardProps> = ({
         onDrop={handleDrop}
         className={`daw-panel p-10 border-2 border-dashed rounded-3xl text-center transition-all ${
           isDragging
-            ? 'border-cyan-400 bg-cyan-950/20'
-            : 'border-slate-800 hover:border-slate-700 bg-slate-900/30'
+            ? 'border-cyan-400 bg-cyan-950/25 shadow-[0_0_30px_rgba(6,182,212,0.12)]'
+            : 'border-slate-800/90 hover:border-cyan-500/40 bg-slate-900/35 hover:bg-slate-900/50'
         }`}
       >
         <div className="flex flex-col items-center justify-center gap-3">
-          <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800 text-cyan-400">
+          <div className="p-4 rounded-2xl bg-slate-950/90 border border-slate-800 text-cyan-400 shadow-inner">
             <Upload className="w-8 h-8" />
           </div>
           <div>
@@ -287,7 +289,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                     onNavigateToWorkspace();
                   }
                 }}
-                className="daw-panel min-w-0 p-4 border border-slate-800/80 bg-slate-900/40 hover:bg-slate-900/80 hover:border-cyan-800/60 rounded-2xl cursor-pointer transition-all group shadow-sm overflow-hidden"
+                className="daw-panel min-w-0 p-4 border border-slate-800/80 bg-slate-900/40 hover:bg-slate-900/80 hover:border-cyan-800/60 hover:-translate-y-0.5 hover:shadow-lg hover:shadow-cyan-950/40 rounded-2xl cursor-pointer transition-all group shadow-sm overflow-hidden"
               >
                 <div className="flex items-center justify-between gap-3 min-w-0 w-full overflow-hidden">
                   <div className="flex items-center gap-3 min-w-0 flex-1 overflow-hidden">

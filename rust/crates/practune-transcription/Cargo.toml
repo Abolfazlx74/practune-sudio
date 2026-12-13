@@ -1,0 +1,15 @@
+[package]
+name = "practune-transcription"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+practune-types.workspace = true
+practune-dsp.workspace = true
+practune-audio-io.workspace = true
+practune-storage.workspace = true
+basic-pitch-rs.workspace = true
+rayon.workspace = true
+thiserror.workspace = true
+tempfile.workspace = true
+tracing.workspace = true

@@ -1,0 +1,12 @@
+[package]
+name = "practune-audio-io"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+practune-types.workspace = true
+practune-dsp.workspace = true
+symphonia.workspace = true
+rubato.workspace = true
+hound.workspace = true
+thiserror.workspace = true
