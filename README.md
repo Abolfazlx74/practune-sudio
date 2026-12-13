@@ -11,7 +11,7 @@
   <img src="https://img.shields.io/badge/License-MIT-blue?style=for-the-badge" alt="License"/>
 </p>
 
-> **Rust-First Architecture:** Practune Studio's backend and real-time client pitch DSP are now powered by **Rust (`Axum` + `basic-pitch-rs` / `tract` + `practune-wasm`)** with **zero Python runtime requirement**, **263× faster model loading (~51 ms)**, **28.8× lower RAM (~21 MB)**, and **25×–37× faster YIN DSP**. See [`MIGRATION_REPORT.md`](MIGRATION_REPORT.md) and [`migration_tests/REGRESSION_REPORT.md`](migration_tests/REGRESSION_REPORT.md) for full details and real-audio regression benchmarks.
+> **Pure-Rust Architecture:** Practune Studio's backend and real-time client pitch DSP are powered by **Rust (`Axum` + `basic-pitch-rs` / `tract` + `practune-wasm`)** with **zero Python runtime requirement**, **~51 ms model cold load**, **~21 MB active RAM**, and **25×–37× faster YIN DSP**. See [`MIGRATION_REPORT.md`](MIGRATION_REPORT.md) for the full architecture breakdown and benchmark results.
 
 ---
 
@@ -75,12 +75,12 @@ flowchart TD
 ## 🚀 Key Modules & Capabilities
 
 ### 🎚️ Module A: Audio Import & Management
-- **Universal Audio Support**: Import `WAV`, `MP3`, `FLAC`, and `OGG` files.
-- **Drag-and-Drop & Instant Inspection**: Displays real-time audio statistics including duration, sample rate, bit depth, channel configuration, and peak levels.
+- **Universal Audio Support**: Import `WAV`, `MP3`, `FLAC`, and `OGG` files, or capture audio directly in the browser via the built-in **Microphone Audio Recorder**.
+- **Drag-and-Drop & Instant Inspection**: Displays real-time audio statistics including duration, sample rate, channels, file size, and waveform peaks.
 - **Non-Destructive Slicing & Trimming**:
   - Two-click cut range selection (`✂ Set Cut Start` $\rightarrow$ `✂ Set Cut End`).
   - Floating visual canvas badges showing exact slice timestamps (`Start: X.XXs`, `End: X.XXs`, `Slice Duration`).
-  - `✓ Apply Cut` performs sub-sample array slicing in Python, preserving the original audio untouched.
+  - `✓ Apply Cut` performs sample-accurate audio slicing in Rust (`practune-audio-io`), preserving the original audio untouched.
 - **Waveform Zoom Engine**:
   - Zoom range from **100% (1x) to 800% (8x)** in fine increments.
   - Interactive mouse wheel zoom (`Ctrl + Wheel` / `Cmd + Wheel`).
@@ -99,16 +99,16 @@ flowchart TD
 ---
 
 ### 🎼 Module C: Automatic Music Transcription
-- **Vectorized YIN Fundamental Frequency Detection**: High-accuracy monophonic and dominant-melodic pitch tracking.
-- **Spectral Flux Onset Detection**: Precise note segmentation separating individual musical transients.
+- **Spotify Basic Pitch Neural Polyphonic Engine (`basic-pitch-rs` + `tract`)**: Bundled `nmp.onnx` neural transcription supporting chords, polyphonic instruments, harmonic ghost pruning, and fragment merging.
+- **Parallel Multi-Core YIN Pitch Tracker (`practune-dsp`)**: High-accuracy monophonic fundamental frequency tracking with spectral flux onset segmentation and single-pass audio decoding.
 - **Complete Note Extraction**: Each detected note encapsulates:
   - Musical Note Name & Octave (e.g., `C#4`, `A3`).
   - MIDI Pitch Value (e.g., `61`).
   - Start Time, End Time & Duration (in seconds).
   - Microtonal Pitch Deviation (in cents, e.g., `+14.2 cents`).
   - Detection Confidence Score (0.0 to 1.0).
-- **Musical Key & Scale Detection**: Harmonic chroma correlation using the Krumhansl-Schmuckler profiles.
-- **Tempo / BPM Estimation**: Calculates track pulse and estimated tempo.
+- **Musical Key & Scale Detection**: Harmonic chroma correlation using Krumhansl-Schmuckler profiles computed concurrently with transcription (`rayon::join`).
+- **Tempo / BPM Estimation**: Multi-band Mel-novelty + inter-onset interval (IOI) hybrid tempo analyzer.
 
 ---
 
@@ -134,26 +134,18 @@ flowchart TD
 
 ---
 
-### 🎤 Module F: Real-Time Vocal Practice Studio
-- **Ultra-Low Latency Client Pitch Tracker**:
-  - Real-time fundamental frequency tracking directly in the browser via Web Audio API at **60 FPS**.
-  - RMS-based Voice Activity Detection (VAD) rejects ambient room noise and keyboard clicks.
-- **Dual-Layer Pitch Comparison**:
-  - Displays target melody blocks alongside your live singing trace.
-  - Color-coded feedback in real-time: **Emerald** for in-tune notes ($\le \pm 50$ cents), **Amber** for flat/sharp drift.
+### 🎤 Module F: Real-Time Vocal & Instrument Practice Studio
+- **Zero-Copy Rust WASM Pitch Tracker (`+simd128`)**:
+  - Real-time fundamental frequency tracking directly in the browser at **60 FPS** via `practune_dsp.wasm` (~25 KB, zero per-frame heap allocation) with seamless TypeScript fallback.
+  - RMS-based Voice Activity Detection (VAD) rejects ambient room noise and transient clicks.
+- **Section & Phrase Mode + Scrollable / Fullscreen Piano Roll**:
+  - Interactive scrollable, resizable, and fullscreen Piano Roll with note selection, **Hear Section** / **Hear Pitch** auditioning, independent **Loop** counters, configurable pre-practice **Delay** countdown, **First-Note-Strike** auto-trigger, **Blind Memory Mode**, and **Smart Metronome**.
+- **Dual-Layer Pitch Comparison & Polyphonic Evaluation**:
+  - Color-coded live feedback alongside target melody blocks, plus offline **Import Performance** evaluation against reference notes (including simultaneous chords in Instrument Mode).
 - **Accompaniment Control & A Cappella Mode**:
-  - Dedicated **Track Mute / Unmute icon button** (`Volume2` / `VolumeX`).
-  - Practice singing with the original audio playing in your headphones, or mute the track to sing completely a cappella while the visual pitch tracker keeps scoring your voice.
-- **Slow Practice Modes**: Time-stretched playback at **50%**, **75%**, or **100%** with formant/pitch preservation.
-- **Key Transposition**: Adjust pitch by $\pm 12$ semitones to fit your comfortable vocal range.
-- **Comprehensive Performance Evaluation Modal**:
-  - **Overall Score**: Weighted composite calculation of Pitch, Timing, and Sequence accuracy.
-  - **Pitch Accuracy**: Percentage of voiced frames landing within a $\pm 50$ cents tolerance window.
-  - **Timing Accuracy**: Onset synchronization and note duration matching.
-  - **Sequence Continuity**: Verification of pitch interval direction and melodic integrity.
-  - **Intelligent Musical Coach**: Actionable text feedback pointing out specific flat/sharp notes and late entries.
-  - **Note-by-Note Breakdown Table**: Granular evaluation of every individual note in the phrase.
-  - **Fully Scrollable & Responsive**: Pinned sticky header and footer, dismissible via `Escape` key, backdrop click, or `Done` button.
+  - Dedicated **Track Mute / Unmute** toggle (`Volume2` / `VolumeX`), **50% / 75% / 100%** playback speed, and $\pm 12$ semitone transposition.
+- **Comprehensive Evaluation & Local Smart History**:
+  - Overall score, Pitch Accuracy, Timing Accuracy, Note Coverage, musical coach feedback, note-by-note breakdown table, and IndexedDB project/practice history.
 
 ---
 
@@ -163,7 +155,7 @@ flowchart TD
 |---|---|
 | **Frontend Framework** | React 19, TypeScript, Vite 6 |
 | **Styling & UI** | Custom Glassmorphic DAW Dark Architecture, Tailwind CSS, Lucide Icons |
-| **Audio Processing (Web)**| Web Audio API, Canvas 2D API, **Rust WebAssembly YIN (`practune_dsp.wasm`, 24 KB)** with TS fallback |
+| **Audio Processing (Web)**| Web Audio API, Canvas 2D API, **Rust WebAssembly YIN (`practune_dsp.wasm`, ~25 KB, `+simd128`)** with TS fallback |
 | **Sheet Music Engine** | OpenSheetMusicDisplay (OSMD), MusicXML 3.1 |
 | **Backend Framework** | **Rust (`Axum 0.8` + `Tokio`)** — 100% standalone native binary, zero Python runtime needed |
 | **Polyphonic ML Engine** | **`basic-pitch-rs`** (`tract-onnx` pure-Rust inference + bundled official `nmp.onnx`) |
@@ -173,14 +165,32 @@ flowchart TD
 
 ---
 
+## ⚡ Performance Highlights (vs. Legacy Python Stack)
+
+| Metric | Legacy Python (FastAPI + TF) | Pure Rust (Axum + `tract`) | Gain |
+| :--- | :---: | :---: | :---: |
+| **Basic Pitch Model Cold Load** | `13,398.4 ms` | **`50.8 ms`** | **263.7× faster** |
+| **Server RAM (Basic Pitch Loaded)** | `616.1 MB` | **`21.4 MB`** | **28.8× lower (-96.5%)** |
+| **DSP Preprocessing (NR + Norm)** | `78.6 – 106.7 ms` | **`8.96 – 10.07 ms`** | **8.4× – 11.6× faster** |
+| **DSP YIN Transcription (per track)** | `550.0 – 778.8 ms` | **`21.1 – 22.3 ms`** | **25.5× – 36.9× faster** |
+| **Automated Rust Test Suite** | — | **23 / 23 PASS (`0.39s`)** | Full DSP + HTTP coverage |
+
+---
+
 ## 💻 Installation, Build & Running (Pure Rust)
 
 ### Prerequisites
 - **Rust Toolchain**: Stable Rust `1.91+` ([rustup.rs](https://rustup.rs/)) with `wasm32-unknown-unknown` target (for rebuilding WASM).
 - **Node.js**: Version `18.0+` ([nodejs.org](https://nodejs.org/)) for the React/Vite frontend.
 
+### Clone the Repository
+```bash
+git clone https://github.com/Abolfazlx74/practune-sudio.git
+cd practune-sudio
+```
+
 ### Quick Start (Windows)
-Double-click or run from `D:\practune`:
+Double-click or run from the repository root:
 ```powershell
 # Launch both Rust Backend (:8000) and Vite Frontend (:5173)
 .\run_all.bat
@@ -190,22 +200,34 @@ Double-click or run from `D:\practune`:
 .\run_frontend.bat
 ```
 
-### Building from Source (Rust Backend + WASM)
+### Building & Running from Source (Windows / macOS / Linux)
+
+#### 1. Build Rust Backend & WASM Module
 ```powershell
-# 1. Build Rust Backend (includes bundled Basic Pitch nmp.onnx model)
+# Windows (PowerShell)
 cargo build --manifest-path rust/Cargo.toml --release --bin practune-server
 
-# 2. Build Client Real-Time DSP WebAssembly Module (with simd128)
 rustup target add wasm32-unknown-unknown
 $env:RUSTFLAGS = "-C target-feature=+simd128"
 cargo build --manifest-path rust/Cargo.toml -p practune-wasm --target wasm32-unknown-unknown --release
 $env:RUSTFLAGS = ""
 Copy-Item rust/target/wasm32-unknown-unknown/release/practune_wasm.wasm frontend/public/practune_dsp.wasm
+```
+```bash
+# macOS / Linux (Bash)
+cargo build --manifest-path rust/Cargo.toml --release --bin practune-server
 
-# 3. Run Rust Backend API (http://127.0.0.1:8000)
-.\rust\target\release\practune-server.exe
+rustup target add wasm32-unknown-unknown
+RUSTFLAGS="-C target-feature=+simd128" cargo build --manifest-path rust/Cargo.toml -p practune-wasm --target wasm32-unknown-unknown --release
+cp rust/target/wasm32-unknown-unknown/release/practune_wasm.wasm frontend/public/practune_dsp.wasm
+```
 
-# 4. Run Frontend Studio (http://127.0.0.1:5173)
+#### 2. Start Backend & Frontend
+```bash
+# Terminal 1 — Rust Backend API (http://127.0.0.1:8000)
+./rust/target/release/practune-server   # or .\rust\target\release\practune-server.exe on Windows
+
+# Terminal 2 — Frontend Studio (http://localhost:5173)
 cd frontend
 npm install
 npm run dev
@@ -231,14 +253,17 @@ cargo test --manifest-path rust/Cargo.toml --release
 | `GET` | `/api/health` | Service health status check |
 | `POST` | `/api/audio/upload` | Multipart file upload for WAV, MP3, FLAC, OGG |
 | `GET` | `/api/audio/list` | List all uploaded and processed audio tracks |
-| `GET` | `/api/audio/{audio_id}/file` | Stream raw audio binary for playback |
+| `GET` | `/api/audio/{audio_id}` | Fetch audio metadata & waveform peaks |
+| `GET` | `/api/audio/{audio_id}/file` | Stream raw audio binary for playback (with byte-range support) |
 | `POST` | `/api/audio/{audio_id}/trim` | Slice audio within start & end bounds |
 | `POST` | `/api/audio/{audio_id}/preprocess` | Apply DSP noise reduction and peak normalization |
-| `POST` | `/api/audio/{audio_id}/transcribe` | Execute F0 pitch tracking, note segmentation & key estimation |
+| `POST` | `/api/audio/{audio_id}/transcribe` | Execute Basic Pitch or YIN transcription & key/BPM analysis |
+| `GET` | `/api/audio/{audio_id}/transcription` | Retrieve cached transcription (or compute if absent) |
 | `POST` | `/api/audio/{audio_id}/correct` | Apply NewTone pitch centering & variation smoothing |
-| `POST` | `/api/practice/evaluate` | Multi-factor vocal evaluation comparing pitch frames against notes |
-| `GET` | `/api/audio/{audio_id}/export/midi` | Download standard Format 1 MIDI file (`.mid`) |
-| `GET` | `/api/audio/{audio_id}/export/musicxml`| Download standard MusicXML 3.1 score (`.musicxml`) |
+| `POST` | `/api/practice/evaluate` | Evaluate live microphone pitch frames against reference notes |
+| `POST` | `/api/practice/evaluate-recording` | Decode and evaluate an uploaded recording against reference notes |
+| `GET` / `POST` | `/api/audio/{audio_id}/export/midi` | Download standard Format 1 MIDI file (`.mid`) |
+| `GET` / `POST` | `/api/audio/{audio_id}/export/musicxml`| Download standard MusicXML 3.1 score (`.musicxml`) |
 
 ---
 
@@ -291,7 +316,8 @@ practune/
 ├── run_all.bat                      # One-click launch (Rust server + Vite frontend)
 ├── run_backend.bat                  # Launch Rust Axum server
 ├── run_frontend.bat                 # Launch Vite frontend
-├── MIGRATION_REPORT.md              # Architecture & regression report
+├── MIGRATION_REPORT.md              # Architecture, benchmarks & migration report
+├── LICENSE                          # MIT License
 ├── .gitignore                       # Git ignore configuration
 └── README.md                        # Documentation
 ```

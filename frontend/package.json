@@ -2,6 +2,8 @@
   "name": "frontend",
   "private": true,
   "version": "1.0.0",
+  "description": "Practune Studio — Interactive DAW & Real-Time Practice Frontend (React + TypeScript + Rust WASM)",
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "dev": "vite",
